@@ -6,6 +6,14 @@ import sys
 # import Levenshtein
 from fuzzywuzzy import process
 
+try:
+    if os.environ.get('PASSYUNK_DISABLE_RUST', '').lower() in ('1', 'true', 'yes'):
+        _rust = None
+    else:
+        from passyunk import _rust
+except ImportError:
+    _rust = None
+
 __author__ = 'tom.swanson'
 
 cwd = os.path.dirname(__file__)
@@ -125,6 +133,13 @@ def create_cl_lookup():
     if not is_cl_file:
         return False
     path = csv_path(cl_file)
+    if _rust is not None:
+        ok = _rust.load_cl(path)
+        if ok:
+            fw = _rust.get_cl_name_fw()
+            cl_name_fw.clear()
+            cl_name_fw.extend(fw)
+        return ok
     f = open(path, 'r')
     i = 0
     j = 0
@@ -181,6 +196,8 @@ def create_al_lookup():
     if not is_al_file:
         return False
     path = csv_path(al_file)
+    if _rust is not None:
+        return _rust.load_al(path)
     f = open(path, 'r')
     i = 0
     j = 0
@@ -335,6 +352,69 @@ def is_al_name(test):
     return al_list[name.low:name.high]
 
 def get_cl_info(address, addr_uber, MAX_RANGE):
+    if _rust is not None:
+        addr_low_num = address.address.low_num
+        u = _rust.lookup_cl_info(
+            address.street.full or '',
+            address.street.name or '',
+            address.street.predir or '',
+            address.street.suffix or '',
+            address.street.postdir or '',
+            addr_low_num if isinstance(addr_low_num, int) else -1,
+            address.address.parity or '',
+            address.address_unit.unit_type or '',
+            address.address_unit.unit_num or '',
+            addr_uber.type or '',
+            int(MAX_RANGE),
+        )
+        if u.street_full is not None:
+            addr_uber.components.street.full = u.street_full
+        if u.street_predir is not None:
+            address.street.predir = u.street_predir
+        if u.street_name is not None:
+            address.street.name = u.street_name
+        if u.street_suffix is not None:
+            address.street.suffix = u.street_suffix
+        if u.street_postdir is not None:
+            address.street.postdir = u.street_postdir
+        if u.street_code is not None:
+            address.street.street_code = u.street_code
+        if u.is_centerline_match:
+            address.street.is_centerline_match = True
+        if u.cl_seg_id is not None:
+            address.cl_seg_id = u.cl_seg_id
+        if u.cl_responsibility is not None:
+            address.cl_responsibility = u.cl_responsibility
+        if u.cl_addr_match is not None:
+            address.cl_addr_match = u.cl_addr_match
+        if u.addr_full is not None:
+            address.address.full = u.addr_full
+        if u.addr_uber_type is not None:
+            addr_uber.type = u.addr_uber_type
+        if u.clear_unit:
+            address.address_unit.unit_num = ''
+            address.address_unit.unit_type = ''
+        if u.need_fuzzy:
+            i = ord(address.street.name[0])
+            if i < 65 or i > 90:
+                print('Invalid street name for fuzzy match: ' + address.street.name)
+            i -= 65
+            options = process.extract(address.street.name, cl_name_fw[i], limit=2)
+            tie = ''
+            if (
+                len(options) > 0
+                and options[0][0][0] == address.street.name[0]
+                and len(address.street.name) > 3
+                and int(options[0][1]) >= 91
+                and abs(len(address.street.name) - len(options[0][0])) <= 4
+            ):
+                if len(options) > 1 and options[0][1] == options[1][1]:
+                    tie = 'Y'
+                address.street.name = options[0][0]
+                address.street.score = tie + str(options[0][1])
+                get_cl_info(address, addr_uber, MAX_RANGE)
+        return
+
     addr_low_num = address.address.low_num
     addr_parity = address.address.parity
     addr_street_full = address.street.full
@@ -678,6 +758,11 @@ def get_cl_info(address, addr_uber, MAX_RANGE):
     #TODO: Add attempts to match on alias street name w/ and w/o suffix as well as fuzzy matching
 # simple method for adding street_code to street_2
 def get_cl_info_street2(address):
+    if _rust is not None:
+        code = _rust.lookup_cl_street2(address.street_2.full or '')
+        if code is not None:
+            address.street_2.street_code = code
+        return
 
     # Get matching centerlines based on street name
     centerlines = is_cl_base(address.street_2.full)
