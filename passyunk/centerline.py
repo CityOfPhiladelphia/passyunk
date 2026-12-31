@@ -354,6 +354,8 @@ def is_al_name(test):
 def get_cl_info(address, addr_uber, MAX_RANGE):
     if _rust is not None:
         addr_low_num = address.address.low_num
+        unit_type = address.address_unit.unit_type
+        unit_num = address.address_unit.unit_num
         u = _rust.lookup_cl_info(
             address.street.full or '',
             address.street.name or '',
@@ -362,8 +364,8 @@ def get_cl_info(address, addr_uber, MAX_RANGE):
             address.street.postdir or '',
             addr_low_num if isinstance(addr_low_num, int) else -1,
             address.address.parity or '',
-            address.address_unit.unit_type or '',
-            address.address_unit.unit_num or '',
+            unit_type if isinstance(unit_type, str) else '',
+            unit_num if isinstance(unit_num, str) else '',
             addr_uber.type or '',
             int(MAX_RANGE),
         )
