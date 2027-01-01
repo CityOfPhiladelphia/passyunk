@@ -686,6 +686,9 @@ def handle_units(tokens: list[str], address: Address):
                     tokens.pop()
                 return handle_units(tokens, address)
 
+            # Keep an explicit unit designator before the '#', e.g. "UNIT # 6"
+            designator = is_apt(tokens[-3]).correct
+
             aptstd = is_apt_std(tokens[-1])
             if aptstd == '1ST':
                 aptstd = 'FL 1'
@@ -713,7 +716,11 @@ def handle_units(tokens: list[str], address: Address):
                         unit.unit_num = aptstd
             else:
                 unit.unit_num = tokens[-1]
-                unit.unit_type = '#'
+                if designator:
+                    unit.unit_type = designator
+                    tokens.pop()
+                else:
+                    unit.unit_type = '#'
             tokens.pop()
             tokens.pop()
             #  3101 S 3RD ST # 0000  - there are systems that treat no unit num with 0000
